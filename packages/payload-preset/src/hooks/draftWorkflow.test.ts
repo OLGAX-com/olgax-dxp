@@ -43,6 +43,14 @@ describe("createDraftWorkflowHooks", () => {
 });
 
 describe("collection factories", () => {
+  it("enables scheduled publish/unpublish for Pages by default", () => {
+    const pages = createPagesCollection();
+    expect(pages.versions?.drafts).toEqual({ autosave: true, schedulePublish: true });
+
+    const unscheduled = createPagesCollection({ schedulePublish: false });
+    expect(unscheduled.versions?.drafts).toEqual({ autosave: true, schedulePublish: false });
+  });
+
   it("extends Pages reservedSlugs without losing defaults", () => {
     const customPages = createPagesCollection({ reservedSlugs: ["blog", "menu"] });
     const slugField = customPages.fields.find((f) => "name" in f && f.name === "slug") as {

@@ -9,6 +9,8 @@ export const DEFAULT_RESERVED_SLUGS = ["admin", "api", "dashboard", "pages"] as 
 export type CreatePagesCollectionOptions = {
   /** Additional top-level route slugs (e.g. `"blog"`, `"menu"`) that pages cannot claim. */
   reservedSlugs?: readonly string[];
+  /** Allow Editors/Admins to schedule publish and unpublish operations. Defaults to true. */
+  schedulePublish?: boolean;
 };
 
 // `data` holds Puck's own `Data` JSON shape (content + root props) verbatim -
@@ -39,7 +41,10 @@ export function createPagesCollection(
       useAsTitle: "title",
     },
     versions: {
-      drafts: true,
+      drafts: {
+        autosave: true,
+        schedulePublish: options.schedulePublish !== false,
+      },
     },
     hooks: {
       beforeOperation: workflowHooks.beforeOperation,

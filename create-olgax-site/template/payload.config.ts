@@ -46,6 +46,9 @@ export default buildConfig({
   },
   collections: [Users, Media, Pages, Sections, PageViews, Webhooks],
   globals: [SiteSettings],
+  jobs: {
+    autoRun: [{ cron: "* * * * *", limit: 100, queue: "default" }],
+  },
   editor: lexicalEditor(),
   // `Pages.title`/`data` are `localized: true` - each locale stores its own
   // content under the same document/slug (see lib/i18n.ts for the source of
