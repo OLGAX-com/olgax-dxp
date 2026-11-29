@@ -4,6 +4,47 @@ import type { Where } from "payload";
 
 const incrementQueues = new Map<string, Promise<void>>();
 
+type AnalyticsPayload = Awaited<ReturnType<typeof getPayloadClient>>;
+
+export async function incrementPageViewAtomically(
+  payload: AnalyticsPayload,
+  slug: string,
+  locale: Locale,
+  date: string,
+): Promise<boolean> {
+  const db = payload.db as unknown as {
+    name?: string;
+    packageName?: string;
+    pool?: { query: (sql: string, args: unknown[]) => Promise<unknown> };
+    client?: { execute: (args: { sql: string; args: unknown[] }) => Promise<unknown> };
+    drizzle?: { $client?: { execute: (args: { sql: string; args: unknown[] }) => Promise<unknown> } };
+  };
+
+  try {
+    if (db.name === "postgres" || db.packageName?.includes("db-postgres")) {
+      if (!db.pool) return false;
+      await db.pool.query(
+        'INSERT INTO "page_views" ("slug", "locale", "date", "count") VALUES ($1, $2, $3, 1) ON CONFLICT ("slug", "locale", "date") DO UPDATE SET "count" = "page_views"."count" + 1',
+        [slug, locale, date],
+      );
+      return true;
+    }
+
+    if (db.name === "sqlite" || db.packageName?.includes("db-sqlite")) {
+      const sqliteClient = db.drizzle?.$client ?? db.client;
+      if (!sqliteClient) return false;
+      await sqliteClient.execute({
+        sql: 'INSERT INTO "page_views" ("slug", "locale", "date", "count") VALUES (?, ?, ?, 1) ON CONFLICT ("slug", "locale", "date") DO UPDATE SET "count" = "page_views"."count" + 1',
+        args: [slug, locale, date],
+      });
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 export async function runSerialized<T>(key: string, operation: () => Promise<T>): Promise<T> {
   const previous = incrementQueues.get(key) ?? Promise.resolve();
   const result = previous.catch(() => undefined).then(operation);
@@ -40,6 +81,8 @@ export async function recordPageView(slug: string, locale: Locale) {
   await runSerialized(`${slug}|${locale}|${date}`, async () => {
     try {
       const payload = await getPayloadClient();
+      if (await incrementPageViewAtomically(payload, slug, locale, date)) return;
+
       const existing = await payload.find({
         collection: "page-views",
         where: {
@@ -106,34 +149,30 @@ export function aggregateViewRows(rows: Array<{ slug?: string; count?: number }>
   return totals;
 }
 
-async function findAllPageViews(where?: Where) {
+export async function getViewCountsBySlug(): Promise<Record<string, number>> {
   const payload = await getPayloadClient();
-  const pageSize = 200;
+  const totals: Record<string, number> = {};
   let page = 1;
-  const rows: Array<{ slug: string; count: number; date: string }> = [];
 
   while (true) {
     const result = await payload.find({
       collection: "page-views",
-      limit: pageSize,
+      limit: 200,
       page,
       pagination: true,
-      ...(where ? { where } : {}),
       overrideAccess: true,
     });
-    rows.push(...result.docs.map((view) => ({
-      slug: String(view.slug),
-      count: Number(view.count ?? 0),
-      date: String(view.date),
-    })));
+
+    for (const view of result.docs) {
+      if (!view.slug) continue;
+      totals[String(view.slug)] =
+        (totals[String(view.slug)] ?? 0) + Number(view.count ?? 0);
+    }
+
     if (!result.hasNextPage) break;
     page += 1;
   }
-  return rows;
-}
-
-export async function getViewCountsBySlug(): Promise<Record<string, number>> {
-  return aggregateViewRows(await findAllPageViews());
+  return totals;
 }
 
 // Site-wide view totals per day for the last N days (today inclusive),
@@ -161,13 +200,39 @@ export function fillDailySeries(
 }
 
 export async function getDailyViewTotals(days: number): Promise<{ date: string; count: number }[]> {
-  const payload = await getPayloadClient();
   const cutoff = new Date();
   cutoff.setUTCDate(cutoff.getUTCDate() - (days - 1));
   cutoff.setUTCHours(0, 0, 0, 0);
 
-  const rows = await findAllPageViews({
-    date: { greater_than_equal: cutoff.toISOString() },
-  });
-  return fillDailySeries(rows, new Date(), days);
+  const payload = await getPayloadClient();
+  const totals = new Map<string, number>();
+  let page = 1;
+
+  while (true) {
+    const result = await payload.find({
+      collection: "page-views",
+      limit: 200,
+      page,
+      pagination: true,
+      where: { date: { greater_than_equal: cutoff.toISOString() } },
+      overrideAccess: true,
+    });
+
+    for (const view of result.docs) {
+      const day = String(view.date).slice(0, 10);
+      totals.set(day, (totals.get(day) ?? 0) + Number(view.count ?? 0));
+    }
+
+    if (!result.hasNextPage) break;
+    page += 1;
+  }
+
+  const series: { date: string; count: number }[] = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const date = new Date();
+    date.setUTCDate(date.getUTCDate() - i);
+    const key = date.toISOString().slice(0, 10);
+    series.push({ date: key, count: totals.get(key) ?? 0 });
+  }
+  return series;
 }

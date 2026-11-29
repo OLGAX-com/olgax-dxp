@@ -1,8 +1,28 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { aggregateViewRows, fillDailySeries, runSerialized } from "./analytics";
+import { aggregateViewRows, fillDailySeries, incrementPageViewAtomically, runSerialized } from "./analytics";
 
 describe("page view aggregation", () => {
+  it("uses SQLite/Postgres atomic upsert instead of read-modify-write", async () => {
+    const calls: string[] = [];
+    const payload = {
+      db: {
+        name: "sqlite",
+        packageName: "@payloadcms/db-sqlite",
+        client: {
+          execute: async ({ sql }: { sql: string }) => {
+            calls.push(sql);
+            return {};
+          },
+        },
+      },
+    };
+    const result = await incrementPageViewAtomically(payload as never, "home", "en", "2026-11-29T00:00:00.000Z");
+    assert.equal(result, true);
+    assert.match(calls[0], /ON CONFLICT/);
+    assert.match(calls[0], /COUNT|count/);
+  });
+
   it("serializes concurrent increments for the same counter", async () => {
     let count = 0;
     await Promise.all(
