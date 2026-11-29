@@ -19,6 +19,8 @@ export default defineConfig({
     command: "npx next dev --port 3100",
     url: "http://localhost:3100",
     reuseExistingServer: false,
+    stdout: "pipe",
+    stderr: "pipe",
     timeout: 120_000,
     env: {
       DATABASE_URL: "file:./payload.e2e.db",

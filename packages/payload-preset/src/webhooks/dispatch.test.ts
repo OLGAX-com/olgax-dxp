@@ -3,6 +3,11 @@ import http from "node:http";
 import { describe, expect, it } from "vitest";
 import { postWebhook, sign } from "./dispatch";
 import { resolveAndValidateWebhookTarget, validateWebhookUrl } from "./validate";
+import {
+  MASKED_WEBHOOK_SECRET,
+  maskWebhookSecret,
+  preserveWebhookSecret,
+} from "../collections/Webhooks";
 
 describe("sign", () => {
   it("produces a sha256=<hex> signature matching a manual HMAC computation", () => {
@@ -20,6 +25,41 @@ describe("sign", () => {
   it("produces a different signature for a different body", () => {
     const secret = "test-secret";
     expect(sign(secret, "a")).not.toBe(sign(secret, "b"));
+  });
+});
+
+describe("webhook secret masking", () => {
+  it("masks secrets from authenticated reads", () => {
+    const doc = { secret: "real-secret" };
+    maskWebhookSecret(doc, { id: "admin" });
+    expect(doc.secret).toBe(MASKED_WEBHOOK_SECRET);
+  });
+
+  it("does not mask secrets for server-side dispatch reads", () => {
+    const doc = { secret: "real-secret" };
+    maskWebhookSecret(doc, { id: "admin" }, true);
+    expect(doc.secret).toBe("real-secret");
+  });
+
+  it("preserves the stored secret when an update submits the mask unchanged", () => {
+    const data = { name: "Updated", secret: MASKED_WEBHOOK_SECRET };
+    preserveWebhookSecret(data, { secret: "real-secret" });
+    expect(data.secret).toBe("real-secret");
+  });
+
+  it("allows an explicit new secret to replace the stored secret", () => {
+    const data = { secret: "new-real-secret" };
+    preserveWebhookSecret(data, { secret: "old-real-secret" });
+    expect(data.secret).toBe("new-real-secret");
+  });
+
+  it("produces a real-secret HMAC after a masked PATCH is preserved", () => {
+    const body = JSON.stringify({ event: "page.published", slug: "home" });
+    const data = { secret: MASKED_WEBHOOK_SECRET };
+    preserveWebhookSecret(data, { secret: "real-api-secret" });
+
+    expect(sign(data.secret as string, body)).toBe(sign("real-api-secret", body));
+    expect(sign(data.secret as string, body)).not.toBe(sign(MASKED_WEBHOOK_SECRET, body));
   });
 });
 

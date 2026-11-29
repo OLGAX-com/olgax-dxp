@@ -33,6 +33,50 @@ test.describe("Security boundaries", () => {
     expect(fractionalDocs.length).toBeLessThanOrEqual(1);
   });
 
+  test("masks webhook secrets in authenticated API reads", async ({ request }) => {
+    const login = await request
+      .post("/api/users/login", {
+        data: { email: "e2e@example.com", password: "E2eTestPass123!" },
+      })
+      .then((r) => r.json());
+    const headers = { Authorization: `JWT ${login.token}`, "Content-Type": "application/json" };
+
+    const created = await request.post("/api/webhooks", {
+      headers,
+      data: {
+        name: "Masked secret proof",
+        url: "https://example.com/olgax-hook",
+        secret: "real-api-secret",
+        events: ["page.published"],
+        enabled: true,
+      },
+    });
+    const createdBody = await created.text();
+    expect(created.status(), createdBody).toBe(201);
+    const createdJson = JSON.parse(createdBody);
+    const webhookId = createdJson.doc?.id ?? createdJson.id;
+    expect(webhookId).toBeTruthy();
+
+    const read = await request.get(`/api/webhooks/${webhookId}`, { headers });
+    const readBody = await read.text();
+    expect(read.status(), readBody).toBe(200);
+    const visible = JSON.parse(readBody);
+    expect(visible.secret).toBe("********");
+    expect(visible.secret).not.toBe("real-api-secret");
+
+    const updated = await request.patch(`/api/webhooks/${webhookId}`, {
+      headers,
+      data: { name: "Masked secret proof updated", secret: "********" },
+    });
+    expect(updated.status()).toBe(200);
+
+    const reread = await request.get(`/api/webhooks/${webhookId}`, { headers });
+    expect(reread.status()).toBe(200);
+    expect((await reread.json()).secret).toBe("********");
+
+    await request.delete(`/api/webhooks/${webhookId}`, { headers });
+  });
+
   test("rejects SSRF webhook URLs targeting private, mapped-IPv6, or metadata endpoints", async ({
     request,
   }) => {
