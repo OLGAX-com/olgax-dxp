@@ -45,4 +45,25 @@ describe("create-olgax-site CLI", () => {
     assert.match(content, /allowBuilds:/);
     assert.match(content, /esbuild:\s*true/);
   });
+
+  it("keeps template Olgax dependency versions aligned and GraphQL compatible", () => {
+    const template = JSON.parse(readFileSync(join(rootDir, "template", "package.json"), "utf8"));
+    const packagePaths = {
+      "@olgax.com/components": join(rootDir, "..", "packages", "components", "package.json"),
+      "@olgax.com/datasource": join(rootDir, "..", "packages", "datasource", "package.json"),
+      "@olgax.com/payload-preset": join(rootDir, "..", "packages", "payload-preset", "package.json"),
+      "@olgax.com/sdk": join(rootDir, "..", "packages", "sdk", "package.json"),
+    };
+
+    for (const [name, packagePath] of Object.entries(packagePaths)) {
+      const publishedPackage = JSON.parse(readFileSync(packagePath, "utf8"));
+      assert.equal(
+        template.dependencies[name],
+        `^${publishedPackage.version.split(".").slice(0, 2).join(".")}.0`,
+        `${name} template range must track the matching package's major/minor release`,
+      );
+    }
+
+    assert.equal(template.dependencies.graphql, "^16.8.1");
+  });
 });
