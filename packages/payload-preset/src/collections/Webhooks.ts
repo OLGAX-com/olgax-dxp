@@ -14,6 +14,26 @@ export type CreateWebhooksCollectionOptions = {
   events?: readonly WebhookEventOption[];
 };
 
+export const MASKED_WEBHOOK_SECRET = "********";
+
+export function maskWebhookSecret(doc: Record<string, unknown>, reqUser: unknown): void {
+  if (reqUser && typeof doc.secret === "string") {
+    doc.secret = MASKED_WEBHOOK_SECRET;
+  }
+}
+
+export function preserveWebhookSecret(
+  data: Record<string, unknown>,
+  originalDoc?: Record<string, unknown>,
+): void {
+  if (
+    data.secret === MASKED_WEBHOOK_SECRET &&
+    typeof originalDoc?.secret === "string"
+  ) {
+    data.secret = originalDoc.secret;
+  }
+}
+
 export function createWebhooksCollection(
   options: CreateWebhooksCollectionOptions = {},
 ): CollectionConfig {
@@ -37,6 +57,19 @@ export function createWebhooksCollection(
       create: ({ req }) => isAdminUser(req.user),
       update: ({ req }) => isAdminUser(req.user),
       delete: ({ req }) => isAdminUser(req.user),
+    },
+    hooks: {
+      afterRead: [({ doc, req }) => {
+        maskWebhookSecret(doc as Record<string, unknown>, req.user);
+        return doc;
+      }],
+      beforeChange: [({ data, originalDoc }) => {
+        preserveWebhookSecret(
+          data as Record<string, unknown>,
+          originalDoc as Record<string, unknown> | undefined,
+        );
+        return data;
+      }],
     },
     fields: [
       {
