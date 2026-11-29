@@ -18,6 +18,7 @@ const ignoreNames = new Set([
   "playwright.config.ts",
   "package.json",
   "README.md",
+  "analytics.test.ts",
 ]);
 
 const ignoreRelativePrefixes = ["e2e/"];
