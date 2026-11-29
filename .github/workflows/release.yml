@@ -49,6 +49,7 @@ jobs:
       # (via OIDC, see permissions above) and creates a GitHub Release per package.
       - uses: changesets/action@v1
         with:
+          version: pnpm version-packages
           publish: pnpm release
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

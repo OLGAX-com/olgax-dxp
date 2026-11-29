@@ -9,7 +9,9 @@
     "lint": "turbo run lint",
     "test": "turbo run test",
     "changeset": "changeset",
-    "version-packages": "changeset version",
+    "sync-template-deps": "node scripts/sync-template-deps.mjs",
+    "check-template-deps": "node scripts/sync-template-deps.mjs --check",
+    "version-packages": "changeset version && pnpm sync-template-deps",
     "release": "changeset publish"
   },
   "devDependencies": {
