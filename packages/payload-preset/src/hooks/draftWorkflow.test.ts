@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { createDraftWorkflowHooks } from "./draftWorkflow";
 import { createPagesCollection } from "../collections/Pages";
 import { createWebhooksCollection } from "../collections/Webhooks";
+import { createScheduledJobsConfig } from "../jobs";
 import type { WebhookPayload } from "../index";
 
 describe("createDraftWorkflowHooks", () => {
@@ -43,6 +44,42 @@ describe("createDraftWorkflowHooks", () => {
 });
 
 describe("collection factories", () => {
+  it("protects the Payload jobs collection from direct API writes", () => {
+    const jobs = createScheduledJobsConfig();
+    const overrides = jobs.jobsCollectionOverrides;
+    expect(overrides).toBeTypeOf("function");
+
+    const defaultJobsCollection = {
+      slug: "payload-jobs",
+      access: {
+        create: () => true,
+        read: () => true,
+        update: () => true,
+        delete: () => true,
+      },
+    };
+    const protectedJobs = overrides!({ defaultJobsCollection } as never);
+
+    expect(protectedJobs.access?.create?.({} as never)).toBe(false);
+    expect(protectedJobs.access?.update?.({} as never)).toBe(false);
+    expect(protectedJobs.access?.delete?.({ req: { user: { role: "author" } } } as never)).toBe(false);
+    expect(protectedJobs.access?.delete?.({ req: { user: { role: "editor" } } } as never)).toBe(true);
+    expect(protectedJobs.access?.read?.({ req: { user: { id: 1, role: "editor" } } } as never)).toBe(true);
+
+    expect(jobs.access?.queue?.({ req: { user: { role: "author" } } } as never)).toBe(false);
+    expect(jobs.access?.queue?.({ req: { user: { role: "editor" } } } as never)).toBe(true);
+    expect(jobs.access?.queue?.({ req: { user: { role: "admin" } } } as never)).toBe(true);
+    expect(jobs.access?.run?.({ req: { user: { role: "author" } } } as never)).toBe(false);
+  });
+
+  it("enables scheduled publish/unpublish for Pages by default", () => {
+    const pages = createPagesCollection();
+    expect(pages.versions?.drafts).toEqual({ autosave: true, schedulePublish: true });
+
+    const unscheduled = createPagesCollection({ schedulePublish: false });
+    expect(unscheduled.versions?.drafts).toEqual({ autosave: true, schedulePublish: false });
+  });
+
   it("extends Pages reservedSlugs without losing defaults", () => {
     const customPages = createPagesCollection({ reservedSlugs: ["blog", "menu"] });
     const slugField = customPages.fields.find((f) => "name" in f && f.name === "slug") as {

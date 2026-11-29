@@ -6,7 +6,16 @@ import { buildConfig } from "payload";
 import { fileURLToPath } from "url";
 import sharp from "sharp";
 
-import { Users, Media, Pages, Sections, SiteSettings, PageViews, Webhooks } from "@olgax.com/payload-preset";
+import {
+  Users,
+  Media,
+  Pages,
+  Sections,
+  SiteSettings,
+  PageViews,
+  Webhooks,
+  createScheduledJobsConfig,
+} from "@olgax.com/payload-preset";
 import { LOCALES, DEFAULT_LOCALE } from "./lib/i18n";
 
 const filename = fileURLToPath(import.meta.url);
@@ -46,6 +55,7 @@ export default buildConfig({
   },
   collections: [Users, Media, Pages, Sections, PageViews, Webhooks],
   globals: [SiteSettings],
+  jobs: createScheduledJobsConfig(),
   editor: lexicalEditor(),
   // `Pages.title`/`data` are `localized: true` - each locale stores its own
   // content under the same document/slug (see lib/i18n.ts for the source of

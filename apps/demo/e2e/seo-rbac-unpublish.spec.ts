@@ -115,6 +115,14 @@ test.describe("SEO metadata, sitemap, RBAC, unpublish, and dashboard UX", () => 
       });
       expect(settingsRes.status()).toBe(403);
 
+      // Signed-in users cannot directly create or update Payload jobs.
+      // Native scheduled publishing creates jobs internally through Local API.
+      const authorJobCreate = await request.post("/api/payload-jobs", {
+        headers: authorHeaders,
+        data: { taskSlug: "schedulePublish", input: { type: "publish" } },
+      });
+      expect([403, 404]).toContain(authorJobCreate.status());
+
       // Author cannot elevate their own role
       await request.patch(`/api/users/${authorId}`, {
         headers: authorHeaders,
@@ -189,6 +197,47 @@ test.describe("SEO metadata, sitemap, RBAC, unpublish, and dashboard UX", () => 
         await request.delete(`/api/pages/${draftPageId}`, { headers: adminHeaders });
       }
       await request.delete(`/api/users/${authorId}`, { headers: adminHeaders });
+    }
+  });
+
+  test("scheduled page visibility follows draft and published status", async ({
+    page,
+    request,
+  }) => {
+    const login = await request
+      .post("/api/users/login", {
+        data: { email: "e2e@example.com", password: "E2eTestPass123!" },
+      })
+      .then((r) => r.json());
+    const headers = { Authorization: `JWT ${login.token}`, "Content-Type": "application/json" };
+
+    const created = await request
+      .post("/api/pages", {
+        headers,
+        data: {
+          title: "Scheduled visibility",
+          slug: "scheduled-visibility-e2e",
+          _status: "draft",
+          data: { root: { props: { title: "Scheduled visibility" } }, content: [] },
+        },
+      })
+      .then((r) => r.json());
+    const id = created.doc.id;
+
+    try {
+      const anonBefore = await page.context().request.get("/en/scheduled-visibility-e2e");
+      expect(anonBefore.status()).toBe(404);
+
+      const publish = await request.patch(`/api/pages/${id}?draft=false`, {
+        headers,
+        data: { _status: "published" },
+      });
+      expect(publish.status()).toBe(200);
+
+      const anonAfter = await page.context().request.get("/en/scheduled-visibility-e2e");
+      expect(anonAfter.status()).toBe(200);
+    } finally {
+      await request.delete(`/api/pages/${id}`, { headers });
     }
   });
 
