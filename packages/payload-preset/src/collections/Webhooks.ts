@@ -16,8 +16,12 @@ export type CreateWebhooksCollectionOptions = {
 
 export const MASKED_WEBHOOK_SECRET = "********";
 
-export function maskWebhookSecret(doc: Record<string, unknown>, reqUser: unknown): void {
-  if (reqUser && typeof doc.secret === "string") {
+export function maskWebhookSecret(
+  doc: Record<string, unknown>,
+  reqUser: unknown,
+  overrideAccess = false,
+): void {
+  if (!overrideAccess && reqUser && typeof doc.secret === "string") {
     doc.secret = MASKED_WEBHOOK_SECRET;
   }
 }
@@ -59,8 +63,12 @@ export function createWebhooksCollection(
       delete: ({ req }) => isAdminUser(req.user),
     },
     hooks: {
-      afterRead: [({ doc, req }) => {
-        maskWebhookSecret(doc as Record<string, unknown>, req.user);
+      afterRead: [({ doc, req, overrideAccess }) => {
+        maskWebhookSecret(
+          doc as Record<string, unknown>,
+          req.user,
+          overrideAccess,
+        );
         return doc;
       }],
       beforeChange: [({ data, originalDoc }) => {

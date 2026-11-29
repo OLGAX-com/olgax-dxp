@@ -37,7 +37,7 @@ describe("webhook secret masking", () => {
 
   it("does not mask secrets for server-side dispatch reads", () => {
     const doc = { secret: "real-secret" };
-    maskWebhookSecret(doc, undefined);
+    maskWebhookSecret(doc, { id: "admin" }, true);
     expect(doc.secret).toBe("real-secret");
   });
 
@@ -51,6 +51,15 @@ describe("webhook secret masking", () => {
     const data = { secret: "new-real-secret" };
     preserveWebhookSecret(data, { secret: "old-real-secret" });
     expect(data.secret).toBe("new-real-secret");
+  });
+
+  it("produces a real-secret HMAC after a masked PATCH is preserved", () => {
+    const body = JSON.stringify({ event: "page.published", slug: "home" });
+    const data = { secret: MASKED_WEBHOOK_SECRET };
+    preserveWebhookSecret(data, { secret: "real-api-secret" });
+
+    expect(sign(data.secret as string, body)).toBe(sign("real-api-secret", body));
+    expect(sign(data.secret as string, body)).not.toBe(sign(MASKED_WEBHOOK_SECRET, body));
   });
 });
 
