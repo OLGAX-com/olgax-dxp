@@ -1,5 +1,16 @@
 # create-olgax-site
 
+## 0.4.0
+
+### Minor Changes
+
+- c20123d: Enable Payload native scheduled publish and unpublish for Pages, with minute-by-minute Payload job autorunning in generated and demo projects.
+
+### Patch Changes
+
+- 49ce1b6: Fix the generated template to install the latest Olgax package versions and GraphQL 16, preventing stale feature APIs and pnpm peer errors in freshly scaffolded projects.
+- 2ed4d9c: Fix PageViews dashboard aggregation by paginating all rows instead of truncating at 5,000 and serialize same-process view increments per page/day.
+
 ## 0.3.2
 
 ### Patch Changes

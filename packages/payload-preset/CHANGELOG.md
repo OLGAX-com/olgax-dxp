@@ -1,5 +1,15 @@
 # @olgax.com/payload-preset
 
+## 0.4.0
+
+### Minor Changes
+
+- c20123d: Enable Payload native scheduled publish and unpublish for Pages, with minute-by-minute Payload job autorunning in generated and demo projects.
+
+### Patch Changes
+
+- 0140286: Mask webhook signing secrets from authenticated API and admin reads while preserving the stored secret for server-side dispatch and masked update submissions.
+
 ## 0.3.0
 
 ### Minor Changes
